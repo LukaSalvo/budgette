@@ -1,0 +1,23 @@
+name : pipeline
+
+stages: 
+  - build
+  - tests
+  
+on: 
+  push: 
+    branches: [ main ]
+  pull_request: 
+    branches: [ main ]
+
+jobs:
+  build-test:
+    stages: build
+    script:
+      - echo "test"
+      - pip --version
+    
+
+    
+
+  
