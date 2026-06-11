@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord — Budgette{% endblock %}
+{% block content %}
+<div class="page">
+<div class="container">
+
+  {% if is_guest %}
+  <div class="guest-banner">
+    Mode visiteur — vos données ne sont pas sauvegardées.
+    <a href="{{ url_for('register') }}" style="margin-left:auto;color:var(--warning);font-weight:700;">Créer un compte →</a>
+  </div>
+  {% endif %}
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Tableau de bord</h1>
+      <div class="page-subtitle">{{ current_month_label }} · {{ days_left }} jours restants</div>
+    </div>
+    <a href="{{ url_for('expenses') }}" class="btn btn-primary">+ Nouvelle écriture</a>
+  </div>
+
+  <!-- Solde -->
+  <div class="balance-hero animate-up" style="margin-bottom:22px;">
+    <div class="label">Solde disponible</div>
+    <div class="amount" id="heroBalance">
+      {% if balance >= 0 %}{{ "%.2f"|format(balance) }} €{% else %}-{{ "%.2f"|format(balance|abs) }} €{% endif %}
+    </div>
+    <div class="sub">Arrêté au jour le jour</div>
+    <button class="edit-btn" onclick="openBalanceModal()">Rectifier</button>
+  </div>
+
+  <!-- Statistiques -->
+  <div class="stat-grid animate-up delay-1">
+    <div class="card">
+      <div class="card-title">Dépenses du mois</div>
+      <div class="card-value negative">{{ "%.2f"|format(monthly_total) }} €</div>
+      <div class="card-meta">{{ current_month_label }}</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Revenus du mois</div>
+      <div class="card-value positive">{{ "%.2f"|format(monthly_income) }} €</div>
+      <div class="card-meta">{{ current_month_label }}</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Solde net du mois</div>
+      {% set net = monthly_income - monthly_total %}
+      <div class="card-value {% if net >= 0 %}positive{% else %}negative{% endif %}">
+        {{ "%.2f"|format(net) }} €
+      </div>
+      <div class="card-meta">Revenus − dépenses</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Dépenses / jour</div>
+      <div class="card-value" style="font-size:1.4rem;">
+        {{ "%.2f"|format(monthly_total / [1, (28 - days_left + 1)]|max) }} €
+      </div>
+      <div class="card-meta">Moyenne journalière</div>
+    </div>
+  </div>
+
+  <!-- Graphiques -->
+  <div class="grid-2 animate-up delay-2" style="margin-top:22px;">
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Dépenses journalières</span>
+        <span style="font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);">Ce mois</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="dailyChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Répartition par catégorie</span>
+        <span style="font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);">Ce mois</span>
+      </div>
+      {% if category_totals %}
+      <div class="chart-wrap" style="max-height:220px;display:flex;align-items:center;justify-content:center;">
+        <canvas id="catChart" style="max-height:220px;"></canvas>
+      </div>
+      <div id="catLegend" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+      {% else %}
+      <div class="empty-state" style="padding:32px 0;">
+        <div class="emoji"></div>
+        <p>Aucune dépense ce mois</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Dernières écritures -->
+  <div class="card animate-up delay-3" style="margin-top:22px;">
+    <div class="card-header">
+      <span class="card-title">Dernières écritures</span>
+      <a href="{{ url_for('expenses') }}" class="btn btn-secondary btn-sm">Tout voir</a>
+    </div>
+    {% if recent_expenses %}
+    <div class="tx-list">
+      {% for tx in recent_expenses %}
+      {% set cat_color = {
+        'Alimentation':'#3E7C4F','Logement':'#3D5A80','Transport':'#C98A2D',
+        'Santé':'#C03B21','Loisirs':'#6E5A9E','Vêtements':'#B65C7E',
+        'Éducation':'#2E7E78','Abonnements':'#C36A33','Restaurants':'#8A8F3C','Autre':'#6F6A5E'
+      }.get(tx.category if tx is mapping else tx['category'], '#6F6A5E') %}
+      {% set cat_name = tx.category if tx is mapping else tx['category'] %}
+      {% set tx_type = tx.type if tx is mapping else tx['type'] %}
+      {% set tx_amount = tx.amount if tx is mapping else tx['amount'] %}
+      {% set tx_desc = tx.description if tx is mapping else tx['description'] %}
+      {% set tx_date = tx.date if tx is mapping else tx['date'] %}
+      <div class="tx-item">
+        <div class="tx-cat-icon" style="background:{{ cat_color }};"></div>
+        <div class="tx-info">
+          <div class="tx-desc">{{ tx_desc or cat_name }}</div>
+          <div class="tx-meta">{{ cat_name }} · {{ tx_date }}</div>
+        </div>
+        <div class="tx-amount {{ tx_type }}">
+          {% if tx_type == 'expense' %}−{% else %}+{% endif %}{{ "%.2f"|format(tx_amount) }} €
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="emoji"></div>
+      <p>Aucune écriture pour l'instant.<br>
+         <a href="{{ url_for('expenses') }}">Inscrire ma première dépense</a></p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+</div>
+
+<!-- Modale de rectification du solde -->
+<div class="modal-overlay" id="balanceModal" onclick="if(event.target===this)closeBalanceModal()">
+  <div class="modal">
+    <div class="modal-title">Rectifier le solde</div>
+    <form method="POST" action="{{ url_for('settings') }}">
+      <input type="hidden" name="action" value="update_balance" />
+      <div class="form-group">
+        <label class="form-label">Nouveau solde (€)</label>
+        <input type="number" name="balance" class="form-control"
+               value="{{ "%.2f"|format(balance) }}" step="0.01" required autofocus />
+      </div>
+      <div style="display:flex;gap:10px;margin-top:4px;">
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="closeBalanceModal()">Annuler</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const dailyRaw  = {{ daily_data | safe }};
+const catTotals = {{ category_totals | tojson }};
+const catColors = {{ categories | map(attribute='color') | list | tojson }};
+const catNames  = {{ categories | map(attribute='name') | list | tojson }};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const d = chartDefaults();
+
+  /* Dépenses journalières */
+  const dailyCtx = document.getElementById('dailyChart');
+  if (dailyCtx) {
+    const sorted = Object.entries(dailyRaw).sort(([a],[b]) => a.localeCompare(b));
+    const labels = sorted.map(([k]) => k.split('-')[2]);  // jour du mois
+    const values = sorted.map(([,v]) => v);
+    new Chart(dailyCtx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: d.accent,
+          borderRadius: 0,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        plugins: { legend: { display: false }, tooltip: {
+          callbacks: { label: ctx => ' ' + ctx.parsed.y.toFixed(2) + ' €' }
+        }},
+        scales: {
+          x: { grid: { display: false }, ticks: { color: d.tick, font: { size: 10 } } },
+          y: { grid: { color: d.grid }, ticks: { color: d.tick, font: { size: 10 },
+               callback: v => v + ' €' } }
+        }
+      }
+    });
+  }
+
+  /* Répartition par catégorie */
+  const catCtx = document.getElementById('catChart');
+  if (catCtx && Object.keys(catTotals).length > 0) {
+    const keys = Object.keys(catTotals);
+    const vals = keys.map(k => catTotals[k]);
+    const colors = keys.map(k => {
+      const idx = catNames.indexOf(k);
+      return idx >= 0 ? catColors[idx] : '#6F6A5E';
+    });
+    new Chart(catCtx, {
+      type: 'doughnut',
+      data: { labels: keys, datasets: [{ data: vals, backgroundColor: colors, borderColor: d.bg, borderWidth: 2, hoverOffset: 4 }] },
+      options: {
+        responsive: true, cutout: '72%',
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ': ' + ctx.parsed.toFixed(2) + ' €' } }
+        }
+      }
+    });
+
+    /* Légende sur mesure, façon registre */
+    const legend = document.getElementById('catLegend');
+    const total = vals.reduce((a,b) => a+b, 0);
+    keys.forEach((k, i) => {
+      const pct = ((vals[i] / total) * 100).toFixed(0);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;border-bottom:1px dotted var(--border);padding-bottom:6px;';
+      row.innerHTML = `
+        <div style="width:10px;height:10px;background:${colors[i]};flex-shrink:0;"></div>
+        <span style="flex:1;font-size:13px;color:var(--text2);">${k}</span>
+        <span style="font-family:var(--mono);font-size:12px;font-weight:600;color:var(--text);">${vals[i].toFixed(2)} €</span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text3);width:36px;text-align:right;">${pct} %</span>
+      `;
+      legend.appendChild(row);
+    });
+  }
+});
+</script>
+{% endblock %}

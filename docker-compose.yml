@@ -1,0 +1,17 @@
+services:
+  budgette:
+    build: .
+    container_name: budgette
+    ports:
+      - "5001:5001"
+    environment:
+      # Surchargez SECRET_KEY en production : SECRET_KEY=xxx docker compose up -d
+      SECRET_KEY: ${SECRET_KEY:-budgette-dev-secret-change-me}
+      # Mettre à 0 pour démarrer sans le compte démo (demo@budgette.fr / demo)
+      SEED_DEMO: ${SEED_DEMO:-1}
+    volumes:
+      - budgette-data:/data
+    restart: unless-stopped
+
+volumes:
+  budgette-data:

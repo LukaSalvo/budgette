@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Budgette — Grand livre personnel{% endblock %}
+{% block content %}
+<div class="landing">
+  <header class="masthead">
+    <div class="masthead-rule">Grand livre personnel · Édition MMXXVI</div>
+    <h1 class="masthead-title">Bud<span class="fin">gette</span></h1>
+    <p class="masthead-sub">
+      Tenez vos comptes comme on tient un registre : chaque dépense à sa ligne,
+      chaque mois son bilan, et l'avenir calculé à l'encre près.
+    </p>
+    <div class="masthead-stamp">
+      <span class="stamp">Sans publicité — vos données chez vous</span>
+    </div>
+  </header>
+
+  <div class="features">
+    <div class="feature-item">
+      <div class="feature-icon"></div>
+      <div class="feature-text">
+        <strong>Tableau de bord</strong>
+        Solde en temps réel
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="feature-icon"></div>
+      <div class="feature-text">
+        <strong>Projections</strong>
+        Bilan mensuel détaillé
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="feature-icon"></div>
+      <div class="feature-text">
+        <strong>Simulation</strong>
+        Calculez avant d'acheter
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="feature-icon"></div>
+      <div class="feature-text">
+        <strong>Jour & Nuit</strong>
+        Encre claire ou sombre
+      </div>
+    </div>
+  </div>
+
+  <div class="landing-actions">
+    <a href="{{ url_for('register') }}" class="btn btn-primary" style="padding:14px;">
+      Ouvrir mon registre →
+    </a>
+    <a href="{{ url_for('login') }}" class="btn btn-secondary" style="padding:12px;">
+      Se connecter
+    </a>
+    <div class="landing-divider">ou</div>
+    <a href="{{ url_for('guest') }}" class="btn btn-secondary btn-sm" style="padding:11px;color:var(--text2);">
+      Feuilleter en visiteur
+    </a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Paramètres — Budgette{% endblock %}
+{% block content %}
+<div class="page">
+<div class="container" style="max-width:700px;">
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Paramètres</h1>
+      <div class="page-subtitle">Profil, solde & préférences</div>
+    </div>
+  </div>
+
+  {% if is_guest %}
+  <div class="guest-banner" style="margin-bottom:24px;">
+    Mode visiteur — certains paramètres sont limités.
+    <a href="{{ url_for('register') }}" style="margin-left:auto;color:var(--warning);font-weight:700;">Créer un compte →</a>
+  </div>
+  {% endif %}
+
+  <!-- Solde -->
+  <div class="settings-section animate-up">
+    <h3>Solde du compte</h3>
+    {% if is_guest %}
+    <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">Solde actuel en mode visiteur : <strong style="font-family:var(--mono);">{{ "%.2f"|format(guest_balance) }} €</strong></p>
+    {% else %}
+    <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">Solde actuel : <strong style="font-family:var(--mono);">{{ "%.2f"|format(user.balance) }} €</strong></p>
+    {% endif %}
+    <form method="POST">
+      <input type="hidden" name="action" value="update_balance" />
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nouveau solde (€)</label>
+          <input type="number" name="balance" class="form-control"
+                 value="{{ "%.2f"|format(guest_balance if is_guest else user.balance) }}"
+                 step="0.01" required />
+          <div class="form-hint">
+            Le solde réel de votre compte bancaire. L'historique des écritures est conservé.
+          </div>
+        </div>
+        <div style="display:flex;align-items:flex-end;padding-bottom:22px;">
+          <button type="submit" class="btn btn-primary">Mettre à jour</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  {% if not is_guest %}
+  <!-- Profil -->
+  <div class="settings-section animate-up delay-1">
+    <h3>Profil</h3>
+    <form method="POST">
+      <input type="hidden" name="action" value="update_profile" />
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nom d'utilisateur</label>
+          <input type="text" name="username" class="form-control" value="{{ user.username }}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" class="form-control" value="{{ user.email }}" disabled
+                 style="opacity:.6;cursor:not-allowed;" />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Mettre à jour le profil</button>
+    </form>
+  </div>
+
+  <!-- Informations -->
+  <div class="settings-section animate-up delay-2">
+    <h3>Informations du compte</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;padding:10px 12px;background:var(--surface2);border:1px dotted var(--border);">
+        <span class="eyebrow" style="align-self:center;">Registre ouvert le</span>
+        <span style="font-family:var(--mono);font-size:13px;font-weight:600;color:var(--text);">{{ user.created_at[:10] }}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:10px 12px;background:var(--surface2);border:1px dotted var(--border);">
+        <span class="eyebrow" style="align-self:center;">Devise</span>
+        <span style="font-family:var(--mono);font-size:13px;font-weight:600;color:var(--text);">{{ user.currency }}</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Apparence -->
+  <div class="settings-section animate-up delay-3">
+    <h3>Apparence</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:var(--surface2);border:1px dotted var(--border);">
+      <div>
+        <div style="font-size:15px;font-weight:560;color:var(--text);">Encre de nuit</div>
+        <div style="font-size:13px;color:var(--text2);">Basculer entre papier clair et encre sombre</div>
+      </div>
+      <button class="btn btn-secondary" onclick="toggleTheme();updateThemeDisplay();" id="themeSettingBtn">
+        Nuit
+      </button>
+    </div>
+  </div>
+
+  {% if not is_guest %}
+  <!-- Clôture -->
+  <div class="settings-section animate-up delay-4" style="border-top-color:var(--danger);">
+    <h3 style="color:var(--danger);">Clôture de session</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <div>
+        <div style="font-size:15px;font-weight:560;color:var(--text);">Se déconnecter</div>
+        <div style="font-size:13px;color:var(--text2);">Fermer votre session en cours</div>
+      </div>
+      <a href="{{ url_for('logout') }}" class="btn btn-danger">Se déconnecter</a>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function updateThemeDisplay() {
+  const t = document.documentElement.getAttribute('data-theme');
+  const btn = document.getElementById('themeSettingBtn');
+  if (btn) btn.textContent = t === 'dark' ? 'Jour' : 'Nuit';
+}
+document.addEventListener('DOMContentLoaded', updateThemeDisplay);
+</script>
+{% endblock %}

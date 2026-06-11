@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Projections — Budgette{% endblock %}
+{% block content %}
+<div class="page">
+<div class="container">
+
+  {% if is_guest %}
+  <div class="guest-banner">
+    Mode visiteur — données non sauvegardées.
+    <a href="{{ url_for('register') }}" style="margin-left:auto;color:var(--warning);font-weight:700;">Créer un compte →</a>
+  </div>
+  {% endif %}
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Projections & bilan</h1>
+      <div class="page-subtitle">L'avenir, calculé à l'encre près</div>
+    </div>
+  </div>
+
+  <!-- Cartes de projection -->
+  <div id="projCards" class="stat-grid animate-up" style="margin-bottom:24px;"></div>
+
+  <!-- Évolution mensuelle -->
+  <div class="card animate-up delay-1" style="margin-bottom:22px;">
+    <div class="card-header">
+      <span class="card-title">Évolution mensuelle des dépenses</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="monthlyChart" style="max-height:280px;"></canvas>
+    </div>
+  </div>
+
+  <!-- Détail par catégorie -->
+  <div class="grid-2 animate-up delay-2">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Détail par catégorie</span>
+        <select id="monthSel" class="form-control" style="width:auto;font-size:11px;padding:4px 8px;">
+        </select>
+      </div>
+      <div id="catBreakdown"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Répartition visuelle</span>
+        <span id="monthLabel2" style="font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--text3);"></span>
+      </div>
+      <div class="chart-wrap" style="max-height:240px;display:flex;align-items:center;justify-content:center;">
+        <canvas id="monthCatChart" style="max-height:240px;"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tendance -->
+  <div class="card animate-up delay-3" style="margin-top:22px;">
+    <div class="card-header">
+      <span class="card-title">Tendance par catégorie (6 derniers mois)</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="trendChart" style="max-height:280px;"></canvas>
+    </div>
+  </div>
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const monthlyData   = {{ monthly_data   | safe }};
+const monthlyTotals = {{ monthly_totals | safe }};
+const monthlyIncome = {{ monthly_income | safe }};
+const projection    = {{ projection     | safe }};
+const categories    = {{ categories | map(attribute='name') | list | tojson }};
+
+const CAT_COLOR_MAP = {{ cat_colors | tojson }};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const d = chartDefaults();
+  const months = Object.keys(monthlyTotals).sort();
+
+  /* ── Cartes de projection ─ */
+  const pc = document.getElementById('projCards');
+  const cards = [
+    { label: 'Moyenne mensuelle',      val: fmt(projection.avg_monthly) },
+    { label: 'Projection fin de mois', val: fmt(projection.projected_month) },
+    { label: 'Dépensé ce mois',        val: fmt(projection.current_spent), color: 'var(--danger)' },
+    { label: 'Solde prévu fin de mois', val: fmt(projection.projected_eom_balance),
+      color: projection.projected_eom_balance >= 0 ? 'var(--success)' : 'var(--danger)' },
+  ];
+  cards.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div class="card-title">${c.label}</div>
+      <div class="card-value" style="font-size:1.4rem;${c.color ? 'color:'+c.color : ''}">${c.val}</div>
+    `;
+    pc.appendChild(el);
+  });
+
+  /* ── Évolution mensuelle ─ */
+  const mCtx = document.getElementById('monthlyChart');
+  if (mCtx && months.length > 0) {
+    const incomeVals = months.map(m => monthlyIncome[m] || 0);
+    const expVals    = months.map(m => monthlyTotals[m] || 0);
+    new Chart(mCtx, {
+      type: 'bar',
+      data: {
+        labels: months,
+        datasets: [
+          { label: 'Revenus',  data: incomeVals, backgroundColor: d.accent, borderRadius: 0, borderSkipped: false },
+          { label: 'Dépenses', data: expVals,    backgroundColor: d.danger, borderRadius: 0, borderSkipped: false },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        plugins: { legend: { labels: { color: d.tick, font: { size: 11 }, boxWidth: 12 } },
+          tooltip: { callbacks: { label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(2) + ' €' } }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: d.tick } },
+          y: { grid: { color: d.grid }, ticks: { color: d.tick, callback: v => v + ' €' } }
+        }
+      }
+    });
+  }
+
+  /* ── Sélecteur de mois ─ */
+  const sel = document.getElementById('monthSel');
+  months.slice().reverse().forEach((m, i) => {
+    const opt = document.createElement('option');
+    opt.value = m; opt.textContent = m;
+    if (i === 0) opt.selected = true;
+    sel.appendChild(opt);
+  });
+
+  let catPieChart = null;
+
+  function renderCatBreakdown(month) {
+    const data = monthlyData[month] || {};
+    const keys = Object.keys(data).sort((a,b) => data[b] - data[a]);
+    const total = Object.values(data).reduce((s,v) => s+v, 0);
+    const el = document.getElementById('catBreakdown');
+    document.getElementById('monthLabel2').textContent = month;
+
+    if (keys.length === 0) {
+      el.innerHTML = '<div class="empty-state"><div class="emoji"></div><p>Aucune dépense ce mois</p></div>';
+      if (catPieChart) { catPieChart.destroy(); catPieChart = null; }
+      return;
+    }
+
+    el.innerHTML = keys.map(k => {
+      const color = CAT_COLOR_MAP[k] || '#6F6A5E';
+      const pct = ((data[k] / total) * 100).toFixed(1);
+      return `
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:13px;color:var(--text2);">${k}</span>
+            <span style="font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text);">${data[k].toFixed(2)} € <span style="font-size:10px;font-weight:400;color:var(--text3);">(${pct} %)</span></span>
+          </div>
+          <div class="progress"><div class="progress-bar" style="width:${pct}%;background:${color};"></div></div>
+        </div>`;
+    }).join('');
+
+    /* Camembert */
+    const ctx2 = document.getElementById('monthCatChart');
+    const colors2 = keys.map(k => CAT_COLOR_MAP[k] || '#6F6A5E');
+    if (catPieChart) catPieChart.destroy();
+    catPieChart = new Chart(ctx2, {
+      type: 'doughnut',
+      data: { labels: keys, datasets: [{ data: keys.map(k=>data[k]), backgroundColor: colors2, borderColor: d.bg, borderWidth: 2 }] },
+      options: {
+        responsive: true, cutout: '68%',
+        plugins: { legend: { display: false },
+          tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ': ' + ctx.parsed.toFixed(2) + ' €' } }
+        }
+      }
+    });
+  }
+
+  if (months.length > 0) renderCatBreakdown(months[months.length - 1]);
+  sel.addEventListener('change', () => renderCatBreakdown(sel.value));
+
+  /* ── Tendance ─ */
+  const tCtx = document.getElementById('trendChart');
+  const last6 = months.slice(-6);
+  if (tCtx && last6.length > 0) {
+    const allCats = [...new Set(last6.flatMap(m => Object.keys(monthlyData[m] || {})))];
+    const datasets = allCats.map(cat => ({
+      label: cat,
+      data: last6.map(m => (monthlyData[m] || {})[cat] || 0),
+      borderColor: CAT_COLOR_MAP[cat] || '#6F6A5E',
+      backgroundColor: (CAT_COLOR_MAP[cat] || '#6F6A5E') + '18',
+      borderWidth: 2, tension: 0.35, fill: false, pointRadius: 3,
+    }));
+    new Chart(tCtx, {
+      type: 'line',
+      data: { labels: last6, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        plugins: { legend: { labels: { color: d.tick, font: { size: 10 }, boxWidth: 12 } },
+          tooltip: { callbacks: { label: ctx => ' ' + ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(2) + ' €' } }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: d.tick } },
+          y: { grid: { color: d.grid }, ticks: { color: d.tick, callback: v => v + ' €' } }
+        }
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

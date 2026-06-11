@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Budgette{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</head>
+<body>
+
+{% if session.get('user_id') or session.get('guest') %}
+<nav class="navbar">
+  <a href="{{ url_for('dashboard') }}" class="nav-brand">
+    <div class="logo"></div>
+    <span>Budgette</span>
+  </a>
+
+  <div class="nav-links">
+    <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+      <span>Tableau de bord</span>
+    </a>
+    <a href="{{ url_for('expenses') }}" class="nav-link {% if request.endpoint == 'expenses' %}active{% endif %}">
+      <span>Transactions</span>
+    </a>
+    <a href="{{ url_for('projections') }}" class="nav-link {% if request.endpoint == 'projections' %}active{% endif %}">
+      <span>Projections</span>
+    </a>
+    <a href="{{ url_for('simulate') }}" class="nav-link {% if request.endpoint == 'simulate' %}active{% endif %}">
+      <span>Simulation</span>
+    </a>
+    <a href="{{ url_for('settings') }}" class="nav-link {% if request.endpoint == 'settings' %}active{% endif %}">
+      <span>Paramètres</span>
+    </a>
+  </div>
+
+  <div class="nav-right">
+    {% if session.get('guest') %}
+      <div class="nav-balance">
+        <div class="dot"></div>
+        Mode visiteur
+      </div>
+    {% else %}
+      <div class="nav-user">
+        <div class="nav-avatar">{{ session.get('username', '?')[0].upper() }}</div>
+        <span>{{ session.get('username', '') }}</span>
+      </div>
+    {% endif %}
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Changer le thème">Nuit</button>
+    <a href="{{ url_for('logout') }}" class="btn-logout">Sortie</a>
+  </div>
+</nav>
+{% else %}
+<div style="position:fixed;top:16px;right:16px;z-index:100;display:flex;gap:8px;">
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Changer le thème">Nuit</button>
+</div>
+{% endif %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-list">
+    {% for category, message in messages %}
+    <div class="flash {{ category }}">
+      <span>{% if category == 'success' %}✓{% else %}✕{% endif %}</span>
+      {{ message }}
+      <span class="flash-close">×</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+{% block content %}{% endblock %}
+
+{% if session.get('user_id') or session.get('guest') %}
+<footer class="site-footer">Budgette · Grand livre personnel · MMXXVI</footer>
+{% endif %}
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

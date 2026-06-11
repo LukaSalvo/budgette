@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Transactions — Budgette{% endblock %}
+{% block content %}
+<div class="page">
+<div class="container">
+
+  {% if is_guest %}
+  <div class="guest-banner">
+    Mode visiteur — données non sauvegardées.
+    <a href="{{ url_for('register') }}" style="margin-left:auto;color:var(--warning);font-weight:700;">Créer un compte →</a>
+  </div>
+  {% endif %}
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Transactions</h1>
+      <div class="page-subtitle">Toutes vos écritures, dépenses et revenus</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="align-items:start;">
+
+    <!-- Nouvelle écriture -->
+    <div class="card animate-up">
+      <div class="card-header">
+        <span class="card-title">Nouvelle écriture</span>
+      </div>
+
+      <form method="POST" id="txForm">
+        <div class="type-toggle">
+          <button type="button" class="type-btn active-expense" id="btnExpense" onclick="setType('expense')">
+            Dépense
+          </button>
+          <button type="button" class="type-btn" id="btnIncome" onclick="setType('income')">
+            Revenu
+          </button>
+        </div>
+        <input type="hidden" name="type" id="txType" value="expense" />
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Montant (€)</label>
+            <input type="number" name="amount" class="form-control" placeholder="0.00"
+                   step="0.01" min="0.01" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Date</label>
+            <input type="date" name="date" class="form-control" value="{{ today }}" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Catégorie</label>
+          <select name="category" class="form-control">
+            {% for cat in categories %}
+            <option value="{{ cat.name }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Libellé (optionnel)</label>
+          <input type="text" name="description" class="form-control" placeholder="Ex: Courses Monoprix" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+          Porter au registre
+        </button>
+      </form>
+    </div>
+
+    <!-- Historique -->
+    <div class="card animate-up delay-1">
+      <div class="card-header">
+        <span class="card-title">Historique</span>
+        <span style="font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);">{{ expenses|length }} écriture(s)</span>
+      </div>
+
+      <!-- Filtres -->
+      <div class="filter-bar">
+        <form method="GET" id="filterForm" style="display:contents;">
+          <div class="form-group">
+            <label class="form-label">Mois</label>
+            <input type="month" name="month" class="form-control"
+                   value="{{ month_filter }}" style="min-width:130px;"
+                   onchange="document.getElementById('filterForm').submit()" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Catégorie</label>
+            <select name="category" class="form-control" onchange="document.getElementById('filterForm').submit()">
+              <option value="">Toutes</option>
+              {% for cat in categories %}
+              <option value="{{ cat.name }}" {% if cat_filter == cat.name %}selected{% endif %}>
+                {{ cat.name }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Type</label>
+            <select name="type" class="form-control" onchange="document.getElementById('filterForm').submit()">
+              <option value="">Tous</option>
+              <option value="expense" {% if type_filter == 'expense' %}selected{% endif %}>Dépenses</option>
+              <option value="income"  {% if type_filter == 'income'  %}selected{% endif %}>Revenus</option>
+            </select>
+          </div>
+          {% if month_filter or cat_filter or type_filter %}
+          <a href="{{ url_for('expenses') }}" class="btn btn-secondary btn-sm" style="align-self:flex-end;">✕ Effacer</a>
+          {% endif %}
+        </form>
+      </div>
+
+      {% if expenses %}
+      <div class="tx-list">
+        {% set cat_colors_map = {
+          'Alimentation':'#3E7C4F','Logement':'#3D5A80','Transport':'#C98A2D',
+          'Santé':'#C03B21','Loisirs':'#6E5A9E','Vêtements':'#B65C7E',
+          'Éducation':'#2E7E78','Abonnements':'#C36A33','Restaurants':'#8A8F3C','Autre':'#6F6A5E'
+        } %}
+        {% for tx in expenses %}
+          {% set cat_name  = tx.category  if tx is mapping else tx['category'] %}
+          {% set tx_type   = tx.type      if tx is mapping else tx['type'] %}
+          {% set tx_amount = tx.amount    if tx is mapping else tx['amount'] %}
+          {% set tx_desc   = tx.description if tx is mapping else tx['description'] %}
+          {% set tx_date   = tx.date      if tx is mapping else tx['date'] %}
+          {% set tx_id     = tx.id        if tx is mapping else tx['id'] %}
+          {% set cc = cat_colors_map.get(cat_name, '#6F6A5E') %}
+        <div class="tx-item">
+          <div class="tx-cat-icon" style="background:{{ cc }};"></div>
+          <div class="tx-info">
+            <div class="tx-desc">{{ tx_desc or cat_name }}</div>
+            <div class="tx-meta">{{ cat_name }} · {{ tx_date }}</div>
+          </div>
+          <div class="tx-amount {{ tx_type }}">
+            {% if tx_type == 'expense' %}−{% else %}+{% endif %}{{ "%.2f"|format(tx_amount) }} €
+          </div>
+          <form method="POST" action="{{ url_for('delete_expense', eid=tx_id) }}" id="del-{{ tx_id }}">
+            <button type="button" class="tx-delete" onclick="confirmDelete('del-{{ tx_id }}')"
+                    title="Supprimer"></button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="emoji"></div>
+        <p>Aucune écriture trouvée.</p>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setType(type) {
+  document.getElementById('txType').value = type;
+  const btnE = document.getElementById('btnExpense');
+  const btnI = document.getElementById('btnIncome');
+  btnE.className = 'type-btn' + (type === 'expense' ? ' active-expense' : '');
+  btnI.className = 'type-btn' + (type === 'income'  ? ' active-income'  : '');
+}
+</script>
+{% endblock %}

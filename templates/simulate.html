@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Simulation — Budgette{% endblock %}
+{% block content %}
+<div class="page">
+<div class="container">
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Simulation éphémère</h1>
+      <div class="page-subtitle">Au brouillon — sans toucher au registre</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="align-items:start;">
+
+    <!-- Brouillon -->
+    <div class="card animate-up">
+      <div class="card-header">
+        <span class="card-title">Opérations à simuler</span>
+        <button class="btn btn-secondary btn-sm" onclick="addOp()">+ Ajouter</button>
+      </div>
+
+      <div style="background:var(--bg2);border:1px dotted var(--border);padding:14px;margin-bottom:18px;">
+        <div class="eyebrow" style="margin-bottom:4px;">Solde de départ</div>
+        <div style="font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.6rem;font-weight:600;color:var(--text);">{{ "%.2f"|format(current_balance) }} €</div>
+      </div>
+
+      <div class="sim-ops" id="opsContainer">
+        <!-- opérations ajoutées dynamiquement -->
+      </div>
+
+      <div style="margin-top:16px;display:flex;gap:10px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="runSim()">Simuler →</button>
+        <button class="btn btn-secondary" onclick="clearSim()">Effacer</button>
+      </div>
+    </div>
+
+    <!-- Résultat -->
+    <div class="card animate-up delay-1">
+      <div class="card-header">
+        <span class="card-title">Résultat de la simulation</span>
+      </div>
+
+      <div id="simResult">
+        <div class="empty-state">
+          <div class="emoji"></div>
+          <p>Ajoutez des opérations et lancez la simulation<br>pour voir l'impact sur votre solde.</p>
+        </div>
+      </div>
+
+      <div id="simChart" style="margin-top:16px;display:none;">
+        <div class="chart-wrap">
+          <canvas id="balanceChart" style="max-height:220px;"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const catList = {{ categories | tojson }};
+let opCount = 0;
+let balanceChart = null;
+
+function addOp() {
+  opCount++;
+  const id = 'op' + opCount;
+
+  const row = document.createElement('div');
+  row.id = id;
+  row.className = 'sim-op-row';
+  row.innerHTML = `
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Type</label>
+      <select class="form-control op-type">
+        <option value="expense">Dépense</option>
+        <option value="income">Revenu</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Libellé</label>
+      <input type="text" class="form-control op-label" placeholder="Ex: Loyer, Salaire…" />
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Montant (€)</label>
+      <input type="number" class="form-control op-amount" placeholder="0.00" step="0.01" min="0" />
+    </div>
+    <div style="padding-top:18px;">
+      <button type="button" class="btn btn-danger btn-icon" onclick="removeOp('${id}')">✕</button>
+    </div>
+  `;
+  document.getElementById('opsContainer').appendChild(row);
+}
+
+function removeOp(id) {
+  document.getElementById(id)?.remove();
+}
+
+function clearSim() {
+  document.getElementById('opsContainer').innerHTML = '';
+  opCount = 0;
+  document.getElementById('simResult').innerHTML = `
+    <div class="empty-state">
+      <div class="emoji"></div>
+      <p>Ajoutez des opérations et lancez la simulation.</p>
+    </div>`;
+  document.getElementById('simChart').style.display = 'none';
+  if (balanceChart) { balanceChart.destroy(); balanceChart = null; }
+}
+
+async function runSim() {
+  const rows = document.getElementById('opsContainer').querySelectorAll('.sim-op-row');
+  const operations = [];
+  let valid = true;
+  rows.forEach(row => {
+    const type   = row.querySelector('.op-type').value;
+    const label  = row.querySelector('.op-label').value || 'Opération';
+    const amount = parseFloat(row.querySelector('.op-amount').value);
+    if (isNaN(amount) || amount <= 0) { valid = false; return; }
+    operations.push({ type, label, amount });
+  });
+  if (!valid || operations.length === 0) {
+    alert('Veuillez remplir tous les montants (> 0).');
+    return;
+  }
+
+  const res = await fetch('/api/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operations })
+  });
+  const data = await res.json();
+  renderResult(data);
+}
+
+function renderResult(data) {
+  const { steps, final_balance } = data;
+  const el = document.getElementById('simResult');
+  const isNeg = final_balance < 0;
+  const tone = isNeg ? 'var(--danger)' : 'var(--success)';
+
+  let html = `
+    <div style="border:1px solid ${tone};outline:1px solid ${tone};outline-offset:3px;
+         padding:18px;margin-bottom:18px;text-align:center;">
+      <div class="eyebrow" style="color:${tone};margin-bottom:6px;">Solde final simulé</div>
+      <div style="font-family:var(--serif);font-style:italic;font-variant-numeric:tabular-nums;font-size:2.2rem;font-weight:520;color:${tone};">
+        ${fmt(final_balance)}
+      </div>
+      ${isNeg ? '<div style="font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--danger);margin-top:6px;">Solde négatif après simulation</div>' : ''}
+    </div>`;
+
+  html += steps.map((s, i) => {
+    const isFirst = i === 0;
+    const posClass = s.balance >= 0 ? 'pos' : 'neg';
+    let delta = '';
+    if (!isFirst && s.amount != null) {
+      const sign = s.type === 'income' ? '+' : '−';
+      delta = `<span class="step-delta ${s.type}">${sign}${fmt(s.amount)}</span>`;
+    }
+    return `
+      <div class="sim-step">
+        <div class="step-num">${i}</div>
+        <div class="step-info">
+          <div style="font-size:13px;color:var(--text2);margin-bottom:2px;">${s.label}</div>
+          ${delta}
+        </div>
+        <div class="step-balance ${posClass}">${fmt(s.balance)}</div>
+      </div>`;
+  }).join('');
+
+  el.innerHTML = html;
+
+  /* Graphique */
+  const chartEl = document.getElementById('simChart');
+  chartEl.style.display = 'block';
+  const ctx = document.getElementById('balanceChart');
+  if (balanceChart) { balanceChart.destroy(); }
+  const d = chartDefaults();
+  const labels = steps.map(s => s.label);
+  const values = steps.map(s => s.balance);
+  const colors = values.map(v => v >= 0 ? d.accent : d.danger);
+  balanceChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data: values, backgroundColor: colors, borderRadius: 0, borderSkipped: false }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ' Solde: ' + fmt(ctx.parsed.y) } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: d.tick, font: { size: 10 } } },
+        y: { grid: { color: d.grid }, ticks: { color: d.tick, callback: v => fmt(v) } }
+      }
+    }
+  });
+}
+
+// Une opération par défaut
+addOp();
+</script>
+{% endblock %}
