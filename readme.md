@@ -33,3 +33,6 @@ docker compose down       # arrête et supprime le conteneur (les données persi
 - **Simulation** — calcul d'impact d'opérations « au brouillon », sans toucher au registre.
 - **Mode visiteur** — essai sans compte, données en session uniquement.
 - **Jour / Nuit** — papier clair ou encre sombre.
+
+
+https://budgette-ye2b.onrender.com/
